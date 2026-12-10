@@ -6,7 +6,7 @@
 html,body{margin:0;min-height:100%;background:#111;color:#eee;font:16px system-ui,sans-serif}
 main{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:12px;padding:16px;box-sizing:border-box}
 h1{font-size:19px;line-height:1.3;margin:0;text-align:center}p{margin:0;font-size:13px;line-height:1.5;color:#ccc;text-align:center;max-width:620px}
-#jsspeccy{margin:8px auto;max-width:100%}#jsspeccy canvas{max-width:100%;height:auto;image-rendering:pixelated}
+#jsspeccy{margin:8px auto;max-width:100%}#jsspeccy>div{max-width:100%}#jsspeccy canvas{max-width:100%;height:auto;image-rendering:pixelated}
 #error{background:#3b1212;border:1px solid #a34;padding:12px;max-width:650px;display:none;white-space:pre-wrap;font:14px/1.6 monospace}
 footer{font-size:11px;color:#aaa;text-align:center;margin-top:12px}a{color:#8ecbff}
 </style>
@@ -33,7 +33,7 @@ footer{font-size:11px;color:#aaa;text-align:center;margin-top:12px}a{color:#8ecb
  }
  try{
    const emu=JSSpeccy(document.getElementById('jsspeccy'),{
-       machine:48,zoom:2,autoStart:true,autoLoadTapes:true,
+       machine:48,zoom:3,autoStart:true,autoLoadTapes:true,
        tapeTrapsEnabled:true,openUrl:'FootballDirector.tzx',
        sandbox:true,keyboardEnabled:true,uiEnabled:true
    });
