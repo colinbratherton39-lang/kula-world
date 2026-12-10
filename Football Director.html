@@ -17,7 +17,7 @@ footer{font-size:11px;color:#aaa;text-align:center;margin-top:12px}a{color:#8ecb
 </head><body><main>
 <h1>FOOTBALL DIRECTOR (1986) — ULTIMATE CHEAT EDITION</h1>
 <div id="error" role="alert"></div>
-<div id="speedbar" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center"><label for="speed">Game speed</label><select id="speed" disabled style="font:inherit;padding:6px"><option value="1">1× Original</option><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option><option value="5" selected>5×</option></select><button id="normal" disabled style="font:inherit;padding:6px">Normal speed</button><span id="speedstatus" aria-live="polite">5× target · sound muted</span><button id="fdSave" disabled style="font:inherit;padding:6px">Save Game</button><button id="fdLoad" disabled style="font:inherit;padding:6px">Load Game</button><input id="fdFile" type="file" accept=".fdsave" hidden><span id="fdStatus" role="status"></span></div>
+<div id="speedbar" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center"><label for="speed">Game speed</label><select id="speed" autocomplete="off" disabled style="font:inherit;padding:6px"><option value="1">1× Original</option><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option><option value="5" selected>5×</option></select><button id="normal" disabled style="font:inherit;padding:6px">Normal speed</button><span id="speedstatus" aria-live="polite">5× target · sound muted</span><button id="fdSave" disabled style="font:inherit;padding:6px">Save Game</button><button id="fdLoad" disabled style="font:inherit;padding:6px">Load Game</button><input id="fdFile" type="file" accept=".fdsave" hidden><span id="fdStatus" role="status"></span></div>
 <div id="jsspeccy"></div>
 <p>Click the Spectrum screen, then use your keyboard. Original graphics and menus, with modified squad, finances and match results. Use the emulator's menu for fullscreen and tape-loading controls.</p>
 <footer>Runs the supplied original cassette under JSSpeccy 3 (GPLv3). Original screens; patched BASIC gameplay.</footer>
@@ -49,6 +49,7 @@ footer{font-size:11px;color:#aaa;text-align:center;margin-top:12px}a{color:#8ecb
        core.focus();
      }
      speed.addEventListener('change',change); normal.addEventListener('click',()=>{speed.value='1';change();});
+     speed.value=speed.querySelector('option[selected]').value;
      change();
      setInterval(()=>{
        if(core.msPerFrame<20 && core.isRunning && !core.isExecutingFrame){
