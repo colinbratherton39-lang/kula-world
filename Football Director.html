@@ -98,9 +98,24 @@ footer{font-size:11px;color:#aaa;text-align:center;margin-top:12px}a{color:#8ecb
      let pending=false, saveHandle=null, busy=false, saveTimeout=null;
      const fileTypes=[{description:'Football Director saved career',accept:{'application/json':['.fdsave']}}];
      const canOverwrite=typeof window.showSaveFilePicker==='function';
+     const saveKey='football-director-career-v1';
+     const importBtn=document.createElement('button'), exportBtn=document.createElement('button');
+     if(!canOverwrite){
+       importBtn.textContent='Import Save';exportBtn.textContent='Export Save';
+       for(const button of [importBtn,exportBtn]){
+         button.style.cssText=save.style.cssText;button.disabled=true;
+         load.parentNode.insertBefore(button,file);
+       }
+     }
+     function exportCareer(data){
+       const blob=new Blob([data],{type:'application/json'});
+       const url=URL.createObjectURL(blob),a=document.createElement('a');
+       a.href=url;a.download='FootballDirector.fdsave';document.body.append(a);a.click();a.remove();
+       setTimeout(()=>URL.revokeObjectURL(url),60000);
+     }
      function setBusy(value){
        busy=value;
-       save.disabled=load.disabled=value;
+       save.disabled=load.disabled=importBtn.disabled=exportBtn.disabled=value;
      }
      function finishSave(text){
        clearTimeout(saveTimeout);
@@ -118,17 +133,20 @@ footer{font-size:11px;color:#aaa;text-align:center;margin-top:12px}a{color:#8ecb
        try{
          const s=e.data.snapshot;
          for(const k of [0,2,5])s.memoryPages[k]=Array.from(s.memoryPages[k]);
-         const blob=new Blob([JSON.stringify({format:'FD48-v1',snapshot:s})],{type:'application/json'});
+         const data=JSON.stringify({format:'FD48-v1',snapshot:s});
          if(saveHandle){
            const writer=await saveHandle.createWritable();
-           try{await writer.write(blob);await writer.close();}
+           try{await writer.write(new Blob([data],{type:'application/json'}));await writer.close();}
            catch(err){try{await writer.abort();}catch{}throw err;}
            finishSave('Career saved to '+saveHandle.name+'.');
          }else{
-           const url=URL.createObjectURL(blob),a=document.createElement('a');
-           a.href=url;a.download='FootballDirector.fdsave';document.body.append(a);a.click();a.remove();
-           setTimeout(()=>URL.revokeObjectURL(url),60000);
-           finishSave('Save downloaded. Choose Replace if your browser asks.');
+           try{
+             window.localStorage.setItem(saveKey,data);
+             finishSave('Career saved in this browser.');
+           }catch(err){
+             exportCareer(data);
+             finishSave('Browser storage unavailable. Career downloaded instead.');
+           }
          }
        }catch(err){saveHandle=null;finishSave('Save failed: '+err.message+' — choose the save file again.');}
      });
@@ -180,13 +198,29 @@ footer{font-size:11px;color:#aaa;text-align:center;margin-top:12px}a{color:#8ecb
      }
      load.onclick=async()=>{
        if(busy)return;
-       if(!canOverwrite||typeof window.showOpenFilePicker!=='function'){file.click();return;}
+       if(!canOverwrite){
+         try{
+           const data=window.localStorage.getItem(saveKey);
+           if(data!==null){await loadCareer(new Blob([data],{type:'application/json'}),null);return;}
+         }catch(err){msg.textContent='Browser storage unavailable. Import your save file.';}
+         file.click();return;
+       }
+       if(typeof window.showOpenFilePicker!=='function'){file.click();return;}
        setBusy(true);
        try{
          const [handle]=await window.showOpenFilePicker({types:fileTypes,multiple:false});
          await loadCareer(await handle.getFile(),handle);
        }catch(err){if(err.name!=='AbortError')msg.textContent='Load failed: '+err.message;}
        finally{setBusy(false);core.focus();}
+     };
+     importBtn.onclick=()=>{if(!busy)file.click();};
+     exportBtn.onclick=()=>{
+       if(busy)return;
+       try{
+         const data=window.localStorage.getItem(saveKey);
+         if(data===null){msg.textContent='Save Game first, then export the career.';return;}
+         exportCareer(data);msg.textContent='Career backup downloaded.';
+       }catch(err){msg.textContent='Export failed: '+err.message;}
      };
      file.onchange=async()=>{
        try{await loadCareer(file.files[0],null);}finally{file.value='';}
