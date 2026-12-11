@@ -95,19 +95,102 @@ footer{font-size:11px;color:#aaa;text-align:center;margin-top:12px}a{color:#8ecb
 
    const save=document.getElementById('fdSave'),load=document.getElementById('fdLoad'),file=document.getElementById('fdFile'),msg=document.getElementById('fdStatus');
    if(core){
-     let pending=false;
-     core.worker.addEventListener('message',e=>{
-       if(e.data.message==='fdSaveError'){pending=false;save.disabled=false;msg.textContent=e.data.error;}
-       if(e.data.message!=='fdSaved'||!pending)return;
-       pending=false;save.disabled=false;
-       const s=e.data.snapshot;for(const k of [0,2,5])s.memoryPages[k]=Array.from(s.memoryPages[k]);
-       const blob=new Blob([JSON.stringify({format:'FD48-v1',snapshot:s})],{type:'application/json'});
-       const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='FootballDirector-'+new Date().toISOString().replace(/[:.]/g,'-')+'.fdsave';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);msg.textContent='Save file created.';core.focus();
+     let pending=false, saveHandle=null, busy=false, saveTimeout=null;
+     const fileTypes=[{description:'Football Director saved career',accept:{'application/json':['.fdsave']}}];
+     const canOverwrite=typeof window.showSaveFilePicker==='function';
+     function setBusy(value){
+       busy=value;
+       save.disabled=load.disabled=value;
+     }
+     function finishSave(text){
+       clearTimeout(saveTimeout);
+       pending=false;
+       setBusy(false);
+       msg.textContent=text;
+       core.focus();
+     }
+     core.worker.addEventListener('message',async e=>{
+       if(!pending)return;
+       if(e.data.message==='fdSaveError'){finishSave(e.data.error);return;}
+       if(e.data.message!=='fdSaved')return;
+       pending=false;
+       clearTimeout(saveTimeout);
+       try{
+         const s=e.data.snapshot;
+         for(const k of [0,2,5])s.memoryPages[k]=Array.from(s.memoryPages[k]);
+         const blob=new Blob([JSON.stringify({format:'FD48-v1',snapshot:s})],{type:'application/json'});
+         if(saveHandle){
+           const writer=await saveHandle.createWritable();
+           try{await writer.write(blob);await writer.close();}
+           catch(err){try{await writer.abort();}catch{}throw err;}
+           finishSave('Career saved to '+saveHandle.name+'.');
+         }else{
+           const url=URL.createObjectURL(blob),a=document.createElement('a');
+           a.href=url;a.download='FootballDirector.fdsave';document.body.append(a);a.click();a.remove();
+           setTimeout(()=>URL.revokeObjectURL(url),60000);
+           finishSave('Save downloaded. Choose Replace if your browser asks.');
+         }
+       }catch(err){saveHandle=null;finishSave('Save failed: '+err.message+' — choose the save file again.');}
      });
-     emu.onReady(()=>{save.disabled=load.disabled=false;});
-     save.onclick=()=>{if(core.machineType!==48){msg.textContent='Only 48K saves are supported.';return;}pending=true;save.disabled=true;msg.textContent='Saving…';core.worker.postMessage({message:'fdSave'});setTimeout(()=>{if(pending){pending=false;save.disabled=false;msg.textContent='Save timed out.';}},5000);};
-     load.onclick=()=>file.click();
-     file.onchange=async()=>{try{const f=file.files[0];if(!f)return;const obj=JSON.parse(await f.text()),s=obj.snapshot;if(obj.format!=='FD48-v1'||s.model!==48)throw Error('Invalid save format');for(const k of [0,2,5]){const a=s.memoryPages[k];if(!Array.isArray(a)||a.length!==16384||a.some(v=>!Number.isInteger(v)||v<0||v>255))throw Error('Invalid memory page');s.memoryPages[k]=Uint8Array.from(a);}for(const k of ['AF','BC','DE','HL','AF_','BC_','DE_','HL_','IX','IY','SP','IR','PC','iff1','iff2','im'])if(!Number.isInteger(s.registers[k])||s.registers[k]<0||s.registers[k]>65535)throw Error('Invalid register');if(!confirm('Load this career? Unsaved progress will be replaced.'))return;fixCompetitionSpacing(s);core.stopTape();await core.loadSnapshot(s);core.machineType=48;msg.textContent='Career loaded.';core.focus();}catch(e){msg.textContent='Load failed: '+e.message;}finally{file.value='';}};
+     emu.onReady(()=>{setBusy(false);});
+     save.onclick=async()=>{
+       if(busy)return;
+       if(core.machineType!==48){msg.textContent='Only 48K saves are supported.';return;}
+       setBusy(true);
+       try{
+         if(canOverwrite){
+           if(!saveHandle){
+             saveHandle=await window.showSaveFilePicker({suggestedName:'FootballDirector.fdsave',types:fileTypes});
+           }else if(await saveHandle.queryPermission({mode:'readwrite'})!=='granted'){
+             if(await saveHandle.requestPermission({mode:'readwrite'})!=='granted'){
+               saveHandle=null;finishSave('Save permission declined.');return;
+             }
+           }
+         }
+         pending=true;
+         msg.textContent='Saving…';
+         saveTimeout=setTimeout(()=>{if(pending)finishSave('Save timed out.');},5000);
+         core.worker.postMessage({message:'fdSave'});
+       }catch(err){
+         finishSave(err.name==='AbortError'?'Save cancelled.':'Save failed: '+err.message);
+       }
+     };
+     async function loadCareer(f,handle){
+       if(!f)return;
+       setBusy(true);
+       try{
+         const obj=JSON.parse(await f.text()),s=obj.snapshot;
+         if(obj.format!=='FD48-v1'||s.model!==48)throw Error('Invalid save format');
+         for(const k of [0,2,5]){
+           const a=s.memoryPages[k];
+           if(!Array.isArray(a)||a.length!==16384||a.some(v=>!Number.isInteger(v)||v<0||v>255))throw Error('Invalid memory page');
+           s.memoryPages[k]=Uint8Array.from(a);
+         }
+         for(const k of ['AF','BC','DE','HL','AF_','BC_','DE_','HL_','IX','IY','SP','IR','PC','iff1','iff2','im'])
+           if(!Number.isInteger(s.registers[k])||s.registers[k]<0||s.registers[k]>65535)throw Error('Invalid register');
+         if(!confirm('Load this career? Unsaved progress will be replaced.'))return;
+         fixCompetitionSpacing(s);
+         core.stopTape();
+         await core.loadSnapshot(s);
+         core.machineType=48;
+         saveHandle=handle;
+         msg.textContent='Career loaded.';
+       }catch(e){msg.textContent='Load failed: '+e.message;}
+       finally{setBusy(false);core.focus();}
+     }
+     load.onclick=async()=>{
+       if(busy)return;
+       if(!canOverwrite||typeof window.showOpenFilePicker!=='function'){file.click();return;}
+       setBusy(true);
+       try{
+         const [handle]=await window.showOpenFilePicker({types:fileTypes,multiple:false});
+         await loadCareer(await handle.getFile(),handle);
+       }catch(err){if(err.name!=='AbortError')msg.textContent='Load failed: '+err.message;}
+       finally{setBusy(false);core.focus();}
+     };
+     file.onchange=async()=>{
+       try{await loadCareer(file.files[0],null);}finally{file.value='';}
+     };
    }
 
    emu.onReady && emu.onReady(()=>{warning.style.display='none';});
